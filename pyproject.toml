@@ -1,0 +1,19 @@
+[project]
+name = "pdf-converter"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Elanrey", email = "elanrey@gmail.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "pymupdf>=1.28.2",
+]
+
+[project.scripts]
+pdf-converter = "pdf_converter:main"
+
+[build-system]
+requires = ["uv_build>=0.12.6,<0.13.0"]
+build-backend = "uv_build"
