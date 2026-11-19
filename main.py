@@ -41,7 +41,7 @@ def batch_main(argv: list[str] | None = None) -> int:
         help="carpeta de salida para imágenes (por defecto: img/)",
     )
     parser.add_argument(
-        "-f", "--format", choices=("png", "jpg"), default="png",
+        "-f", "--format", choices=("png", "jpg", "md"), default="png",
         help="formato de salida (por defecto: png)",
     )
     parser.add_argument(

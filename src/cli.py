@@ -15,7 +15,7 @@ from src.converter import convert_page, get_page_count
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pdf-converter",
-        description="Convierte páginas de un PDF a imágenes PNG o JPG.",
+        description="Convierte páginas de un PDF a imágenes PNG o JPG, o a Markdown para agentes de IA.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Ejemplos:\n"
@@ -23,6 +23,8 @@ def build_parser() -> argparse.ArgumentParser:
             "  pdf-converter doc.pdf -p 3            página 3 → doc_p3.png\n"
             "  pdf-converter doc.pdf -p 1-5,8        páginas 1,2,3,4,5 y 8\n"
             "  pdf-converter doc.pdf -p all -f jpg   todas las páginas en JPG\n"
+            "  pdf-converter doc.pdf -f md           # página 1 → Markdown (stdout)\n"
+            "  pdf-converter doc.pdf -f md -o ./md/  # guardar MD en carpeta\n"
         ),
     )
     parser.add_argument("pdf", help="ruta del archivo PDF a convertir")
@@ -33,9 +35,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "-f", "--format",
-        choices=("png", "jpg"),
+        choices=("png", "jpg", "md"),
         default="png",
-        help="formato de salida (por defecto: png)",
+        help="formato de salida: png, jpg o md (por defecto: png)",
     )
     parser.add_argument(
         "-d", "--dpi",
@@ -89,6 +91,33 @@ def run_cli(argv: list[str] | None = None) -> int:
     print(f"Formato: {args.format.upper()} · {args.dpi} DPI → {out_dir}/")
     print()
 
+    if args.format == "md":
+        # Modo Markdown: convertir páginas a texto formateado
+        from src.converter import convert_page_to_md
+
+        ok, fail = 0, 0
+        for page in pages:
+            try:
+                md = convert_page_to_md(pdf, page)
+                if not md.strip():
+                    print(f"  ⚠ Página {page}: sin texto extraíble")
+                    fail += 1
+                    continue
+                # Guardar como archivo .md
+                output_path = out_dir / f"{name}{'_p' + str(page) if multiple else ''}.md"
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                output_path.write_text(md, encoding="utf-8")
+                print(f"  ✓ Página {page} → {output_path} ({len(md)} chars)")
+                ok += 1
+            except Exception as exc:  # noqa: BLE001
+                print(f"  ✗ Página {page}: {exc}")
+                fail += 1
+                continue
+        print()
+        print(f"Listo: {ok} página(s) convertida(s) a Markdown" + (f", {fail} con error." if fail else "."))
+        return 1 if fail and not ok else 0
+
+    # Modo imagen (PNG/JPG) - código original
     ok, fail = 0, 0
     for page in pages:
         suffix = f"_p{page}" if multiple else ""

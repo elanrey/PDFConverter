@@ -1,10 +1,10 @@
-"""Conversión por lotes: todos los PDFs de una carpeta a imágenes (una por página)."""
+"""Conversión por lotes: todos los PDFs de una carpeta a imágenes (una por página) o Markdown."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from src.converter import convert_page, get_page_count
+from src.converter import convert_page, convert_pdf_to_md, get_page_count
 
 
 def convert_all_pdfs(
@@ -13,16 +13,16 @@ def convert_all_pdfs(
     output_format: str = "png",
     dpi: int = 200,
 ) -> tuple[int, int]:
-    """Convierte todos los PDFs en input_dir a imágenes en output_dir.
+    """Convierte todos los PDFs en input_dir a imágenes o Markdown en output_dir.
 
     Args:
         input_dir: Carpeta con archivos PDF.
-        output_dir: Carpeta donde se guardarán las imágenes.
-        output_format: "png" o "jpg".
+        output_dir: Carpeta donde se guardarán las imágenes o archivos MD.
+        output_format: "png", "jpg" o "md".
         dpi: Resolución en DPI.
 
     Returns:
-        Tupla (ok, fail) con el conteo de imágenes generadas y fallidas.
+        Tupla (ok, fail) con el conteo de elementos generados y fallidos.
     """
     if not input_dir.is_dir():
         raise FileNotFoundError(f"La carpeta de entrada '{input_dir}' no existe.")
@@ -46,13 +46,33 @@ def convert_all_pdfs(
         base_name = pdf_file.stem
 
         for page_num in range(1, page_count + 1):
-            output_filename = f"{base_name}_p{page_num}.{output_format}"
-            output_path = output_dir / output_filename
+            if output_format == "md":
+                # Modo Markdown: convertir toda la página a texto
+                output_filename = f"{base_name}_p{page_num}.md"
+                output_path = output_dir / output_filename
 
-            try:
-                convert_page(pdf_file, page_num, output_path, output_format, dpi)
-                total_ok += 1
-            except Exception:
-                total_fail += 1
+                try:
+                    # Usar convert_pdf_to_md que toma todo el PDF; extraemos solo la página
+                    # Llamada sencilla: generar MD para esta página
+                    from src.converter import convert_page_to_md
+
+                    md = convert_page_to_md(pdf_file, page_num)
+                    if md.strip():
+                        output_path.write_text(md, encoding="utf-8")
+                        total_ok += 1
+                    else:
+                        total_fail += 1
+                except Exception:
+                    total_fail += 1
+            else:
+                # Modo imagen (PNG/JPG) - código original
+                output_filename = f"{base_name}_p{page_num}.{output_format}"
+                output_path = output_dir / output_filename
+
+                try:
+                    convert_page(pdf_file, page_num, output_path, output_format, dpi)
+                    total_ok += 1
+                except Exception:
+                    total_fail += 1
 
     return total_ok, total_fail
