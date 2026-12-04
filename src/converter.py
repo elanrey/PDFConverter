@@ -146,6 +146,20 @@ def convert_page_to_md(
         return "\n\n".join(md_lines)
 
 
+def _get_md_filename(pdf_path: str | Path) -> str:
+    """Deriva el nombre de archivo Markdown desde la ruta del PDF.
+    
+    Ejemplos:
+    - 'pdf/documento.pdf' → 'documento.md'
+    - 'C:/files/test.pdf' → 'test.md'
+    """
+    path = Path(pdf_path)
+    stem = path.stem  # nombre sin extensión
+    # Reemplazar caracteres no deseados para nombres de archivo
+    safe_name = stem.replace(" ", "_").replace("á", "a").replace("é", "e").replace("í", "i").replace("ó", "o").replace("ú", "u").replace("ñ", "n")
+    return f"{safe_name}.md"
+
+
 def convert_pdf_to_md(
     pdf_path: str | Path,
     output_path: str | Path | None = None,
@@ -154,7 +168,9 @@ def convert_pdf_to_md(
 
     Args:
         pdf_path: Ruta del archivo PDF de origen.
-        output_path: Ruta opcional donde guardar el MD como archivo.
+        output_path: Ruta opcional donde guardar el MD. 
+                     Si es una carpeta, se usará el nombre derivado del PDF.
+                     Si es None, no se guarda archivo (solo devuelve diccionario).
 
     Returns:
         Diccionario {número_página: markdown_texto}.
@@ -167,6 +183,11 @@ def convert_pdf_to_md(
 
     if output_path:
         out = Path(output_path)
+        # Si output_path es un directorio existente, derivar nombre del PDF
+        if out.is_dir():
+            md_name = _get_md_filename(pdf_path)
+            out = out / md_name
+        # Asegurar que el directorio padre exista
         out.parent.mkdir(parents=True, exist_ok=True)
         # Concatenar todas las páginas con separadores
         all_md_parts = []
@@ -290,3 +311,79 @@ def extract_md_iterative(pdf_path, page_number, mode="maximal"):
     result = "\n\n".join(md_lines)
     
     return result
+
+
+def is_image_based_pdf(pdf_path: str | Path) -> bool:
+    """Detectar si un PDF es basado en imágenes (sin texto extraíble).
+    
+    Esta función usa PyMuPDF para extraer texto del PDF.
+    Si no se encuentra texto extraíble, el PDF probablemente es un scan/imagen.
+    
+    Args:
+        pdf_path: Ruta del archivo PDF a verificar.
+    
+    Returns:
+        True si el PDF es basado en imágenes, False si tiene texto seleccionable.
+    """
+    try:
+        with pymupdf.open(str(pdf_path)) as doc:
+            # Verificar la primera página
+            page = doc.load_page(0)
+            text = page.get_text()
+            # Si hay muy poco texto (< 10 chars), es probable que sea imagen
+            return len(text.strip()) < 10
+    except Exception:
+        # Si hay error al abrir, asumimos que necesita revisión
+        return True
+
+
+def get_pdf_text_status(pdf_path: str | Path) -> dict:
+    """Obtener el estado del texto de un PDF.
+    
+    Analiza cuánto texto se puede extraer y si el PDF requiere OCR.
+    
+    Args:
+        pdf_path: Ruta del archivo PDF a analizar.
+    
+    Returns:
+        Diccionario con el estado del PDF:
+        - "has_text": bool - si hay texto extraíble
+        - "text_length": int - número de caracteres de texto
+        - "needs_ocr": bool - si requiere OCR
+        - "page_count": int - número de páginas
+    """
+    try:
+        with pymupdf.open(str(pdf_path)) as doc:
+            pages_info = []
+            total_text = 0
+            
+            for i in range(doc.page_count):
+                page = doc.load_page(i)
+                text = page.get_text()
+                text_len = len(text.strip())
+                total_text += text_len
+                pages_info.append({
+                    "page": i + 1,
+                    "text_chars": text_len,
+                    "has_text": text_len > 5
+                })
+            
+            # Un PDF necesita OCR si la mayoría de páginas tienen poco texto
+            pages_needing_ocr = sum(1 for p in pages_info if not p["has_text"])
+            needs_ocr = pages_needing_ocr > doc.page_count * 0.5
+            
+            return {
+                "has_text": total_text > 10,
+                "text_length": total_text,
+                "needs_ocr": needs_ocr,
+                "page_count": doc.page_count,
+                "pages_info": pages_info
+            }
+    except Exception as e:
+        return {
+            "has_text": False,
+            "text_length": 0,
+            "needs_ocr": True,
+            "page_count": 0,
+            "error": str(e)
+        }

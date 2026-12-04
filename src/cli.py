@@ -48,9 +48,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "-o", "--output-dir",
-        default=".",
+        default="img",
         metavar="DIR",
-        help="carpeta de salida (por defecto: la actual)",
+        help="carpeta de salida (por defecto: img/)",
     )
     parser.add_argument(
         "-n", "--name",
